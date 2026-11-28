@@ -249,7 +249,7 @@ func activityDetailHandler(db *sql.DB) http.HandlerFunc {
 		idText := strings.TrimPrefix(r.URL.Path, "/activities/")
 
 		id, err := strconv.Atoi(idText)
-		if err != nil {
+		if err != nil || id <= 0 {
 			writeJSONError(
 				w,
 				http.StatusBadRequest,
