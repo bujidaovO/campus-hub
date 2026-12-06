@@ -1,0 +1,6 @@
+CREATE TABLE activities (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY ,
+  name VARCHAR(100) NOT NULL,
+  capacity INT NOT NULL,
+  open TINYINT(1) NOT NULL
+);
