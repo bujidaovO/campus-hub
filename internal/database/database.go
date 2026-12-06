@@ -1,4 +1,4 @@
-package main
+package database
 
 import (
 	"database/sql"
@@ -39,7 +39,7 @@ func loadDBConfig() (*DBConfig, error) {
 	}, nil
 }
 
-func connectDatabase() (*sql.DB, error) {
+func Connect() (*sql.DB, error) {
 	dbConfig, err := loadDBConfig()
 	if err != nil {
 		return nil, err

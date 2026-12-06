@@ -63,23 +63,16 @@
           </div>
           <div>
             <label for="request-url">URL</label>
-            <input id="request-url" type="url" value="http://localhost:8080/activities" required spellcheck="false" aria-describedby="url-hint">
+            <input id="request-url" type="url" required spellcheck="false" aria-describedby="url-hint">
           </div>
         </div>
-        <p id="url-hint" class="hint">请输入完整的 http:// 或 https:// 地址。</p>
+        <p id="url-hint" class="hint">请从服务提供的 /test.html 打开此页，并输入与页面同源的完整 HTTP 或 HTTPS 地址。</p>
         <label for="request-body">Request Body / JSON</label>
         <textarea id="request-body" spellcheck="false" aria-describedby="body-hint" placeholder='{"name": "test", "capacity": 50}'></textarea>
         <p id="body-hint" class="hint">可留空。非空内容会在发送前校验 JSON。GET 不支持 body，请留空。</p>
         <button id="send-button" class="primary" type="submit">Send / 发送请求</button>
         <p id="request-error" class="error" role="alert" hidden></p>
       </form>
-
-      <details class="hint">
-        <summary>本地使用与跨域说明</summary>
-        <p>可直接用浏览器打开此文件。若 API 与页面不同源（包括 file:// 打开），后端需要允许跨域来源、请求方法和 Content-Type 请求头，并处理 OPTIONS 预检。</p>
-        <p>当前项目可通过 http://localhost:8080/test.html 同源访问此页面，无需跨域配置。若直接打开文件，详情和 PATCH 接口仍需要补充 CORS。页面无法绕过浏览器的跨域限制。</p>
-        <p>Response Headers 仅显示浏览器允许读取的响应头；跨域时，额外响应头需要后端通过 Access-Control-Expose-Headers 暴露。</p>
-      </details>
     </section>
 
     <section id="response" aria-labelledby="response-title" aria-busy="false">
@@ -96,8 +89,8 @@
   <script>
     'use strict';
 
-    // 迁移到其他项目时，修改默认地址和预设即可。
-    const DEFAULT_BASE_URL = 'http://localhost:8080';
+    // 默认地址使用测试页所在的服务。
+    const DEFAULT_BASE_URL = location.href;
     const presets = {
       list: { method: 'GET', path: '/activities', body: '' },
       detail: { method: 'GET', path: '/activities/1', body: '' },
@@ -214,7 +207,7 @@
           ui.status.textContent = '请求失败（未取得 HTTP 响应）';
           ui.status.dataset.kind = 'error';
         }
-        showError(`${error.message}\n请检查服务是否启动、URL 是否正确，以及浏览器控制台中的网络或 CORS 错误。`);
+        showError(`${error.message}\n请检查服务是否启动，以及请求地址是否与页面同源。`);
       } finally {
         ui.send.disabled = false;
         ui.send.textContent = 'Send / 发送请求';
@@ -226,8 +219,7 @@
     document.querySelectorAll('[data-preset]').forEach(button => {
       button.addEventListener('click', () => loadPreset(button.dataset.preset));
     });
-    // 同源托管时自动使用当前服务地址；直接打开文件时使用本地 Go 服务。
-    ui.url.value = new URL('/activities', ['http:', 'https:'].includes(location.protocol) ? location.origin : DEFAULT_BASE_URL).href;
+    ui.url.value = new URL('/activities', DEFAULT_BASE_URL).href;
   </script>
 </body>
 </html>

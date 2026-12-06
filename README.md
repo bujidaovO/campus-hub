@@ -2,7 +2,7 @@
 
 A campus activity backend built with Go, `net/http`, and MySQL.
 
-This README describes code commit **`1c44baf`** (`test: cover activity endpoints and reject non-positive IDs`). Documentation is maintained in a separate commit.
+This README is based on code commit **`1c44baf`** (`test: cover activity endpoints and reject non-positive IDs`). Documentation is maintained in a separate commit.
 
 ## Features
 
@@ -41,7 +41,7 @@ go run .
 
 The service connects to MySQL at startup and listens at `http://localhost:8080`. Startup fails if configuration is missing or the database connection fails.
 
-Open [the API testing page](http://localhost:8080/test.html) to send requests from the browser. The page is served by the Go application.
+Open [the API testing page](http://localhost:8080/test.html) from the running service and send requests to API URLs on the same origin.
 
 ## API
 
@@ -52,7 +52,6 @@ Open [the API testing page](http://localhost:8080/test.html) to send requests fr
 | POST | `/activities` | 201, generated activity ID |
 | GET | `/activities/{id}` | 200, one activity |
 | PATCH | `/activities/{id}` | 200, updated activity |
-| OPTIONS | `/activities` | 204 with an empty body |
 
 JSON responses use `Content-Type: application/json`. Send JSON request bodies with the same content type. IDs in detail and update requests must be positive integers.
 
@@ -159,7 +158,7 @@ go test -count=1 ./...
 Run one group during development:
 
 ```bash
-go test -count=1 -run '^TestActivityDetailHandlerPATCH$' -v .
+go test -count=1 -run '^TestActivityDetailHandlerPATCH$' -v ./internal/httpapi
 ```
 
 At the code commit above, **79 scenarios** pass under Go 1.27.3 on macOS arm64:
@@ -172,7 +171,7 @@ At the code commit above, **79 scenarios** pass under Go 1.27.3 on macOS arm64:
 | Create POST | 13 | Creation and generated ID, invalid inputs, insert failure, and ID retrieval failure |
 | Update PATCH | 27 | Single/multiple fields, explicit false, unchanged values, invalid inputs, empty updates, missing activity, and database failures |
 
-Tests are grouped in `activity_handler_test.go`. They use mock database connections and can run without MySQL configuration. They check SQL expectations, HTTP responses, and server logs for simulated failures. Real database connectivity and persistence are verified through the running application.
+Tests are grouped in `internal/httpapi/activity_handler_test.go`. They use mock database connections and can run without MySQL configuration. They check SQL expectations, HTTP responses, and server logs for simulated failures. Real database connectivity and persistence are verified through the running application.
 
 ## Manual database and persistence check
 

@@ -1,7 +1,8 @@
-package main
+package httpapi
 
 import (
 	"bytes"
+	"campus_hub/internal/activity"
 	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
@@ -216,7 +217,7 @@ func TestActivitiesHandlerGET(t *testing.T) {
 			t.Errorf("unexpected PageSize: got %d, want %d", bodyData.PageSize, 10)
 		}
 		//期望返回的活动数据
-		wantActivities := []Activity{
+		wantActivities := []activity.Activity{
 			{ID: 1, Name: "Activity A", Capacity: 30, Open: true},
 			{ID: 2, Name: "Activity B", Capacity: 20, Open: false},
 		}
@@ -305,9 +306,9 @@ func TestActivitiesHandlerGET(t *testing.T) {
 			t.Errorf("unexpected PageSize : got %d, want %d", bodyData.PageSize, 2)
 		}
 		//期望返回的活动数据
-		wantActivities := []Activity{
-			{1, "Activity A", 30, true},
-			{2, "Activity B", 20, false},
+		wantActivities := []activity.Activity{
+			{ID: 1, Name: "Activity A", Capacity: 30, Open: true},
+			{ID: 2, Name: "Activity B", Capacity: 20, Open: false},
 		}
 		//这里在比较活动是否相等前先检测数目是否相等，防止panic
 		if len(bodyData.Data) != len(wantActivities) {
@@ -436,7 +437,7 @@ func TestActivitiesHandlerGET(t *testing.T) {
 				t.Errorf("unexpected pagination: got page=%d page_size=%d, want page=%d page_size=%d",
 					bodyData.Page, bodyData.PageSize, tc.page, tc.pageSize)
 			}
-			want := Activity{ID: 7, Name: "Go Workshop", Capacity: 30, Open: false}
+			want := activity.Activity{ID: 7, Name: "Go Workshop", Capacity: 30, Open: false}
 			if len(bodyData.Data) != 1 {
 				t.Fatalf("unexpected activity count: got %d, want 1", len(bodyData.Data))
 			}
@@ -501,11 +502,11 @@ func TestActivityDetailHandlerGET(t *testing.T) {
 		}
 
 		// 详情响应是单个活动对象，直接比较全部字段。
-		var bodyData Activity
+		var bodyData activity.Activity
 		if err := json.NewDecoder(rec.Body).Decode(&bodyData); err != nil {
 			t.Fatalf("failed to decode response body: %v", err)
 		}
-		wantActivity := Activity{ID: 7, Name: "Go Workshop", Capacity: 30, Open: false}
+		wantActivity := activity.Activity{ID: 7, Name: "Go Workshop", Capacity: 30, Open: false}
 		if bodyData != wantActivity {
 			t.Errorf("unexpected activity: got %+v, want %+v", bodyData, wantActivity)
 		}
@@ -643,7 +644,7 @@ func TestActivitiesHandlerPOST(t *testing.T) {
 			wantError string
 		}{
 			{"insert failure", dbError, nil, "failed to create activity"},
-			{"insert id failure", nil, sqlmock.NewErrorResult(dbError), "failed to get created activity id"},
+			{"insert id failure", nil, sqlmock.NewErrorResult(dbError), "failed to create activity"},
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
@@ -678,37 +679,37 @@ func TestActivityDetailHandlerPATCH(t *testing.T) {
 			query        string
 			args         []driver.Value
 			rowsAffected int64
-			want         Activity
+			want         activity.Activity
 		}{
 			{
 				"name only", `{"name":"Renamed"}`,
 				"UPDATE activities SET name = ? WHERE id = ?",
 				[]driver.Value{"Renamed", 7}, 1,
-				Activity{ID: 7, Name: "Renamed", Capacity: 30, Open: true},
+				activity.Activity{ID: 7, Name: "Renamed", Capacity: 30, Open: true},
 			},
 			{
 				"capacity only", `{"capacity":1}`,
 				"UPDATE activities SET capacity = ? WHERE id = ?",
 				[]driver.Value{1, 7}, 1,
-				Activity{ID: 7, Name: "Go Workshop", Capacity: 1, Open: true},
+				activity.Activity{ID: 7, Name: "Go Workshop", Capacity: 1, Open: true},
 			},
 			{
 				"explicit false", `{"open":false}`,
 				"UPDATE activities SET open = ? WHERE id = ?",
 				[]driver.Value{false, 7}, 1,
-				Activity{ID: 7, Name: "Go Workshop", Capacity: 30, Open: false},
+				activity.Activity{ID: 7, Name: "Go Workshop", Capacity: 30, Open: false},
 			},
 			{
 				"multiple fields", `{"name":"Renamed","capacity":40,"open":false}`,
 				"UPDATE activities SET name = ?, capacity = ?, open = ? WHERE id = ?",
 				[]driver.Value{"Renamed", 40, false, 7}, 1,
-				Activity{ID: 7, Name: "Renamed", Capacity: 40, Open: false},
+				activity.Activity{ID: 7, Name: "Renamed", Capacity: 40, Open: false},
 			},
 			{
 				"unchanged value", `{"name":"Go Workshop"}`,
 				"UPDATE activities SET name = ? WHERE id = ?",
 				[]driver.Value{"Go Workshop", 7}, 0,
-				Activity{ID: 7, Name: "Go Workshop", Capacity: 30, Open: true},
+				activity.Activity{ID: 7, Name: "Go Workshop", Capacity: 30, Open: true},
 			},
 		}
 		for _, tc := range tests {
@@ -731,7 +732,7 @@ func TestActivityDetailHandlerPATCH(t *testing.T) {
 				rec := httptest.NewRecorder()
 				activityDetailHandler(db)(rec, req)
 
-				var bodyData Activity
+				var bodyData activity.Activity
 				assertJSONResponse(t, rec, http.StatusOK, &bodyData)
 				if bodyData != tc.want {
 					t.Errorf("unexpected updated activity: got %+v, want %+v", bodyData, tc.want)

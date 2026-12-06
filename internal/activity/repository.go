@@ -1,4 +1,4 @@
-package main
+package activity
 
 import (
 	"database/sql"
@@ -10,7 +10,7 @@ import (
 var ErrNoFields = errors.New("no fields to update")
 
 // loadActivities 函数从数据库中加载活动数据，并返回一个包含所需活动的切片（和可能的error）。
-func loadActivities(db *sql.DB, limit int, offset int) ([]Activity, error) { //db *sql.DB：把 main() 里的数据库连接池对象传进函数。(依旧指针形式)
+func List(db *sql.DB, limit int, offset int) ([]Activity, error) { //db *sql.DB：把 main() 里的数据库连接池对象传进函数。(依旧指针形式)
 	rows, err := db.Query(
 		`SELECT id, name, capacity, open
 		FROM activities
@@ -52,7 +52,7 @@ func loadActivities(db *sql.DB, limit int, offset int) ([]Activity, error) { //d
 }
 
 // loadActivity()用于数据库（单个Activity）查询
-func loadActivity(db *sql.DB, id int) (Activity, error) {
+func Get(db *sql.DB, id int) (Activity, error) {
 	var activity Activity
 
 	//
@@ -71,9 +71,9 @@ func loadActivity(db *sql.DB, id int) (Activity, error) {
 }
 
 // 更新函数，负责更新数据库中的数据。RowsAffect()只用于观察修改情况，而不是直接认为活动不存在。需要更明确的错误模型。
-func updateActivity(db *sql.DB, id int, req UpdateActivityRequest) error {
+func Update(db *sql.DB, id int, changes ActivityChanges) error {
 	//检查活动是否存在
-	_, err := loadActivity(db, id)
+	_, err := Get(db, id)
 	if err != nil {
 		return err
 	}
@@ -81,17 +81,17 @@ func updateActivity(db *sql.DB, id int, req UpdateActivityRequest) error {
 	var setClauses []string
 	var args []any
 
-	if req.Name != nil {
+	if changes.Name != nil {
 		setClauses = append(setClauses, "name = ?")
-		args = append(args, *req.Name)
+		args = append(args, *changes.Name)
 	}
-	if req.Capacity != nil {
+	if changes.Capacity != nil {
 		setClauses = append(setClauses, "capacity = ?")
-		args = append(args, *req.Capacity)
+		args = append(args, *changes.Capacity)
 	}
-	if req.Open != nil {
+	if changes.Open != nil {
 		setClauses = append(setClauses, "open = ?")
-		args = append(args, *req.Open)
+		args = append(args, *changes.Open)
 	}
 
 	//检查更改内容是否为空
@@ -120,4 +120,23 @@ func updateActivity(db *sql.DB, id int, req UpdateActivityRequest) error {
 	log.Println("updated rows:", rows)
 
 	return nil
+}
+
+// createActivity用于创建新的活动
+func Create(db *sql.DB, name string, capacity int) (int64, error) {
+	result, err := db.Exec(
+		"INSERT INTO activities (name, capacity, open) VALUES (?, ?, ?)",
+		name,
+		capacity,
+		true,
+	)
+	if err != nil {
+		return 0, err
+	}
+
+	id, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	return id, nil
 }

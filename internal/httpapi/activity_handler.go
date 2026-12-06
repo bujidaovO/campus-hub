@@ -1,6 +1,7 @@
-package main
+package httpapi
 
 import (
+	"campus_hub/internal/activity"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -87,15 +88,6 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 // /activities
 func activitiesHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		//最小CORS支持
-		w.Header().Set("Access-Control-Allow-Origin", "*") //当前测试环境允许其他来源访问
-
-		if r.Method == http.MethodOptions {
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS") //允许的HTTP方法
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")       //允许客户端发送 Content-Type: application/json
-			w.WriteHeader(http.StatusNoContent)
-			return //OPTIONS 返回：204 No Content
-		}
 
 		//方法选择
 		switch r.Method {
@@ -114,7 +106,7 @@ func activitiesHandler(db *sql.DB) http.HandlerFunc {
 				return
 			}
 
-			activities, err := loadActivities(
+			activities, err := activity.List(
 				db,
 				pagination.PageSize,
 				pagination.Offset,
@@ -133,7 +125,7 @@ func activitiesHandler(db *sql.DB) http.HandlerFunc {
 
 			// 查询成功但没有活动时，将 nil 切片转换为空切片，使 JSON 返回 [] 而不是 null。
 			if activities == nil {
-				activities = []Activity{}
+				activities = []activity.Activity{}
 			}
 
 			//构造标准回应结构体
@@ -191,34 +183,10 @@ func activitiesHandler(db *sql.DB) http.HandlerFunc {
 				return
 			}
 
-			result, err := db.Exec(
-				"INSERT INTO activities (name, capacity, open) VALUES (?, ?, ?)",
-				req.Name,
-				req.Capacity,
-				true,
-			)
+			id, err := activity.Create(db, req.Name, req.Capacity)
 			if err != nil {
-				log.Println("insert activity:", err)
-
-				writeJSONError(
-					w,
-					http.StatusInternalServerError,
-					"failed to create activity",
-				)
-
-				return
-			}
-
-			id, err := result.LastInsertId()
-			if err != nil {
-				log.Println("get inserted activity id:", err)
-
-				writeJSONError(
-					w,
-					http.StatusInternalServerError,
-					"failed to get created activity id",
-				)
-
+				log.Println("create activity:", err)
+				writeJSONError(w, http.StatusInternalServerError, "failed to create activity")
 				return
 			}
 
@@ -231,7 +199,7 @@ func activitiesHandler(db *sql.DB) http.HandlerFunc {
 
 		//default:MethodNotAllowed
 		default:
-			w.Header().Set("Allow", "GET, POST, OPTIONS")
+			w.Header().Set("Allow", "GET, POST")
 			writeJSONError(
 				w,
 				http.StatusMethodNotAllowed,
@@ -265,7 +233,7 @@ func activityDetailHandler(db *sql.DB) http.HandlerFunc {
 		case http.MethodGet:
 			//获得详细信息
 
-			activity, err := loadActivity(db, id)
+			activity, err := activity.Get(db, id)
 
 			if err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
@@ -332,7 +300,11 @@ func activityDetailHandler(db *sql.DB) http.HandlerFunc {
 			}
 
 			//校验完成，进入更新数据设计
-			err = updateActivity(db, id, req)
+			err = activity.Update(db, id, activity.ActivityChanges{
+				Name:     req.Name,
+				Capacity: req.Capacity,
+				Open:     req.Open,
+			})
 			if err != nil {
 
 				if errors.Is(err, sql.ErrNoRows) {
@@ -344,7 +316,7 @@ func activityDetailHandler(db *sql.DB) http.HandlerFunc {
 					return
 				}
 
-				if errors.Is(err, ErrNoFields) {
+				if errors.Is(err, activity.ErrNoFields) {
 					writeJSONError(
 						w,
 						http.StatusBadRequest,
@@ -363,7 +335,7 @@ func activityDetailHandler(db *sql.DB) http.HandlerFunc {
 				return
 			}
 			//查询并返回更新后的数据
-			activity, err := loadActivity(db, id)
+			activity, err := activity.Get(db, id)
 			if err != nil {
 				log.Println("load updated activity error:", err)
 
