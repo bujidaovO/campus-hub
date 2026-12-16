@@ -147,10 +147,7 @@ func activitiesHandler(db *sql.DB) http.HandlerFunc {
 		case http.MethodPost:
 			var req CreateActivityRequest
 
-			//解码并处理错误
-			//将请求体按json tag填进结构体
-			err := json.NewDecoder(r.Body).Decode(&req) //修改req本身，所以传递地址
-			//json解码失败返回400
+			err := decodeSingleJSON(json.NewDecoder(r.Body), &req)
 			if err != nil {
 				writeJSONError(
 					w,
@@ -194,7 +191,7 @@ func activitiesHandler(db *sql.DB) http.HandlerFunc {
 			writeJSON(
 				w,
 				http.StatusCreated,
-				map[string]int64{"id": id},
+				map[string]int{"id": id},
 			)
 
 		//default:MethodNotAllowed
@@ -266,7 +263,7 @@ func activityDetailHandler(db *sql.DB) http.HandlerFunc {
 
 			//解析请求json为结构体
 			var req UpdateActivityRequest
-			err := json.NewDecoder(r.Body).Decode(&req)
+			err := decodeSingleJSON(json.NewDecoder(r.Body), &req)
 			if err != nil {
 				writeJSONError(
 					w,

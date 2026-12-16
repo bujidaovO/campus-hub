@@ -123,7 +123,7 @@ func Update(db *sql.DB, id int, changes ActivityChanges) error {
 }
 
 // createActivity用于创建新的活动
-func Create(db *sql.DB, name string, capacity int) (int64, error) {
+func Create(db *sql.DB, name string, capacity int) (int, error) {
 	result, err := db.Exec(
 		"INSERT INTO activities (name, capacity, open) VALUES (?, ?, ?)",
 		name,
@@ -138,5 +138,5 @@ func Create(db *sql.DB, name string, capacity int) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return id, nil
+	return int(id), nil
 }
