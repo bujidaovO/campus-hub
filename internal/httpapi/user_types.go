@@ -9,3 +9,12 @@ type RegisterRequest struct {
 type RegisterResponse struct {
 	UID int `json:"uid"`
 }
+
+type LoginRequest struct {
+	UID      int    `json:"uid"`
+	Password string `json:"password"`
+}
+
+type LoginResponse struct {
+	Token string `json:"token"`
+}

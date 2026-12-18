@@ -12,6 +12,7 @@ func NewRouter(db *sql.DB) http.Handler {
 		http.ServeFile(w, r, "test.html")
 	})
 	mux.HandleFunc("/register", registerHandler(db))
+	mux.HandleFunc("/login", loginHandler(db))
 	mux.HandleFunc("/health", healthHandler)
 	mux.HandleFunc("/activities", activitiesHandler(db))
 	mux.HandleFunc("/activities/", activityDetailHandler(db))
