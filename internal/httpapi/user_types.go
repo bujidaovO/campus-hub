@@ -18,3 +18,7 @@ type LoginRequest struct {
 type LoginResponse struct {
 	Token string `json:"token"`
 }
+
+type MeResponse struct {
+	UID int `json:"uid"`
+}

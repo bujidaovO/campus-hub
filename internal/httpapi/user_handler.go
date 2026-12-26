@@ -155,3 +155,23 @@ func loginHandler(db *sql.DB) http.HandlerFunc {
 		writeJSON(w, http.StatusOK, LoginResponse{Token: token})
 	}
 }
+
+// meHandler 返回当前用户的 UID，身份只取自服务端验证过的会话。
+func meHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+
+		w.Header().Set("Cache-Control", "no-store")
+		uid, ok := requireLogin(db, w, r)
+		if !ok {
+			// requireLogin 已经写入错误响应。
+			return
+		}
+
+		writeJSON(w, http.StatusOK, MeResponse{UID: uid})
+	}
+}

@@ -25,7 +25,9 @@ func CreateSession(db *sql.DB, uid int) (string, error) {
 	return token, nil
 }
 
-// GetSessionUserID 根据原始 Token 查询未过期的会话，返回会话所属用户的 UID。
+// GetSessionUserID 接收去掉 Bearer 前缀的原始 Token，按摘要查询有效会话所属的 UID。
+// Token 为空、未知、已过期或已撤销时返回 ErrInvalidSession。
+// 查询或读取数据失败时返回原始错误，由调用方决定如何响应。
 func GetSessionUserID(db *sql.DB, token string) (int, error) {
 	if token == "" {
 		return 0, ErrInvalidSession

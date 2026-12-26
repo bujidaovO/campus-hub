@@ -85,7 +85,7 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 	)
 }
 
-// /activities
+// activitiesHandler 公开分页查询活动列表，创建活动前先检查管理员权限，再校验并写入活动。
 func activitiesHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 
@@ -145,6 +145,10 @@ func activitiesHandler(db *sql.DB) http.HandlerFunc {
 
 		//POST方法
 		case http.MethodPost:
+			if !requireAdmin(db, w, r) {
+				return
+			}
+
 			var req CreateActivityRequest
 
 			err := decodeSingleJSON(json.NewDecoder(r.Body), &req)
@@ -206,10 +210,13 @@ func activitiesHandler(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-// /activities/
+// activityDetailHandler 公开活动详情，仅允许管理员按 ID 修改活动并读取更新结果。
 func activityDetailHandler(db *sql.DB) http.HandlerFunc {
-
 	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPatch && !requireAdmin(db, w, r) {
+			return
+		}
+
 		//取得id
 		idText := strings.TrimPrefix(r.URL.Path, "/activities/")
 

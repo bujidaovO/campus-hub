@@ -38,3 +38,15 @@ func Authenticate(db *sql.DB, uid int, password string) (bool, error) {
 
 	return verifyPassword(password, encoded)
 }
+
+// GetRole 按 UID 查询并返回用户的当前角色，找不到用户时返回 sql.ErrNoRows。
+func GetRole(db *sql.DB, uid int) (string, error) {
+	var role string
+	row := db.QueryRow("SELECT role FROM users WHERE id = ?", uid)
+	err := row.Scan(&role)
+	if err != nil {
+		return "", err
+	}
+
+	return role, nil
+}

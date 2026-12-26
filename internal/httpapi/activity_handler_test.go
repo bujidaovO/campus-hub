@@ -150,21 +150,20 @@ func testValidPagination(t *testing.T) {
 	}
 }
 
-// POST /activities 验证活动创建、输入校验和写入失败。
+const insertActivitySQL = "INSERT INTO activities (name, capacity, open) VALUES (?, ?, ?)"
+
+// TestActivitiesHandlerPOST 使用管理员请求验证活动创建、输入校验和写入失败。
 func TestActivitiesHandlerPOST(t *testing.T) {
-	const insertSQL = "INSERT INTO activities (name, capacity, open) VALUES (?, ?, ?)"
 	const validBody = `{"name":"Go Workshop","capacity":30}`
 
 	t.Run("created", func(t *testing.T) {
 		// 新活动默认开放，检查写入参数和数据库生成的 ID。
-		db, mock := newMockDB(t)
-		mock.ExpectExec(insertSQL).
+		// 一个完整的 JSON 后面允许有空白字符。
+		db, mock, req := newAdminActivityRequest(t, http.MethodPost, "/activities", validBody+" \t\n")
+		mock.ExpectExec(insertActivitySQL).
 			WithArgs("Go Workshop", 30, true).
 			WillReturnResult(sqlmock.NewResult(42, 1))
 
-		// 一个完整的 JSON 后面允许有空白字符。
-		req := httptest.NewRequest(http.MethodPost, "/activities", strings.NewReader(validBody+" \t\n"))
-		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		activitiesHandler(db)(rec, req)
 
@@ -196,9 +195,9 @@ func TestActivitiesHandlerPOST(t *testing.T) {
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
-				req := httptest.NewRequest(http.MethodPost, "/activities", strings.NewReader(tc.body))
+				db, _, req := newAdminActivityRequest(t, http.MethodPost, "/activities", tc.body)
 				rec := httptest.NewRecorder()
-				activitiesHandler(nil)(rec, req)
+				activitiesHandler(db)(rec, req)
 				assertJSONError(t, rec, http.StatusBadRequest, tc.wantError)
 			})
 		}
@@ -207,10 +206,9 @@ func TestActivitiesHandlerPOST(t *testing.T) {
 	t.Run("database failure", func(t *testing.T) {
 		dbError := errors.New("mock create database failure")
 
-		checkFailure := func(t *testing.T, db *sql.DB) {
+		checkFailure := func(t *testing.T, db *sql.DB, req *http.Request) {
 			t.Helper()
 			logs := captureTestLogs(t)
-			req := httptest.NewRequest(http.MethodPost, "/activities", strings.NewReader(validBody))
 			rec := httptest.NewRecorder()
 			activitiesHandler(db)(rec, req)
 
@@ -221,17 +219,17 @@ func TestActivitiesHandlerPOST(t *testing.T) {
 		}
 
 		t.Run("insert failure", func(t *testing.T) {
-			db, mock := newMockDB(t)
-			mock.ExpectExec(insertSQL).WithArgs("Go Workshop", 30, true).WillReturnError(dbError)
-			checkFailure(t, db)
+			db, mock, req := newAdminActivityRequest(t, http.MethodPost, "/activities", validBody)
+			mock.ExpectExec(insertActivitySQL).WithArgs("Go Workshop", 30, true).WillReturnError(dbError)
+			checkFailure(t, db, req)
 		})
 
 		t.Run("insert id failure", func(t *testing.T) {
 			// INSERT 成功，读取 LastInsertId 时才出错。
-			db, mock := newMockDB(t)
-			mock.ExpectExec(insertSQL).WithArgs("Go Workshop", 30, true).
+			db, mock, req := newAdminActivityRequest(t, http.MethodPost, "/activities", validBody)
+			mock.ExpectExec(insertActivitySQL).WithArgs("Go Workshop", 30, true).
 				WillReturnResult(sqlmock.NewErrorResult(dbError))
-			checkFailure(t, db)
+			checkFailure(t, db, req)
 		})
 	})
 }

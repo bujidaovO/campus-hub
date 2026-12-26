@@ -13,6 +13,7 @@ func NewRouter(db *sql.DB) http.Handler {
 	})
 	mux.HandleFunc("/register", registerHandler(db))
 	mux.HandleFunc("/login", loginHandler(db))
+	mux.HandleFunc("/me", meHandler(db))
 	mux.HandleFunc("/health", healthHandler)
 	mux.HandleFunc("/activities", activitiesHandler(db))
 	mux.HandleFunc("/activities/", activityDetailHandler(db))

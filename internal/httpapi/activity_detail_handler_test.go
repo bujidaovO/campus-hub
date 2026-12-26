@@ -71,7 +71,7 @@ func TestActivityDetailHandlerGET(t *testing.T) {
 	})
 }
 
-// PATCH /activities/{id} 更新已有活动。
+// TestActivityDetailHandlerPATCH 验证管理员修改活动时的输入校验、更新结果和错误响应。
 func TestActivityDetailHandlerPATCH(t *testing.T) {
 	t.Run("updated", testUpdateFields)
 	t.Run("invalid id", func(t *testing.T) {
@@ -80,22 +80,20 @@ func TestActivityDetailHandlerPATCH(t *testing.T) {
 	t.Run("invalid body", testInvalidUpdateBody)
 
 	t.Run("empty update", func(t *testing.T) {
-		db, mock := newMockDB(t)
+		db, mock, req := newAdminActivityRequest(t, http.MethodPatch, "/activities/7", `{}`)
 		// 当前实现先确认活动存在，再检查是否提供了待更新的字段。
 		expectExistingActivity(mock)
 
-		req := httptest.NewRequest(http.MethodPatch, "/activities/7", strings.NewReader(`{}`))
 		rec := httptest.NewRecorder()
 		activityDetailHandler(db)(rec, req)
 		assertJSONError(t, rec, http.StatusBadRequest, "update payload must not be empty")
 	})
 
 	t.Run("not found", func(t *testing.T) {
-		db, mock := newMockDB(t)
+		db, mock, req := newAdminActivityRequest(t, http.MethodPatch, "/activities/7", `{"open":false}`)
 		rows := sqlmock.NewRows([]string{"id", "name", "capacity", "open"})
 		mock.ExpectQuery(selectActivitySQL).WithArgs(7).WillReturnRows(rows)
 
-		req := httptest.NewRequest(http.MethodPatch, "/activities/7", strings.NewReader(`{"open":false}`))
 		rec := httptest.NewRecorder()
 		activityDetailHandler(db)(rec, req)
 		assertJSONError(t, rec, http.StatusNotFound, "activity not found")
@@ -104,7 +102,7 @@ func TestActivityDetailHandlerPATCH(t *testing.T) {
 	t.Run("database failure", testUpdateDatabaseFailure)
 }
 
-// 详情查询和更新共用相同的路径规则。非法 ID 应在访问数据库前被拒绝。
+// testInvalidActivityIDs 验证公开 GET 和通过授权的 PATCH 都在查询活动之前拒绝非法 ID。
 func testInvalidActivityIDs(t *testing.T, method, body string) {
 	tests := []struct {
 		name string
@@ -121,9 +119,15 @@ func testInvalidActivityIDs(t *testing.T, method, body string) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(method, tc.url, strings.NewReader(body))
+			var db *sql.DB
+			var req *http.Request
+			if method == http.MethodPatch {
+				db, _, req = newAdminActivityRequest(t, method, tc.url, body)
+			} else {
+				req = httptest.NewRequest(method, tc.url, strings.NewReader(body))
+			}
 			rec := httptest.NewRecorder()
-			activityDetailHandler(nil)(rec, req)
+			activityDetailHandler(db)(rec, req)
 			assertJSONError(t, rec, http.StatusBadRequest, "invalid activity id")
 		})
 	}
@@ -136,6 +140,7 @@ func expectExistingActivity(mock sqlmock.Sqlmock) {
 	mock.ExpectQuery(selectActivitySQL).WithArgs(7).WillReturnRows(rows)
 }
 
+// testUpdateFields 核对管理员修改各字段时的 SQL 参数和返回的活动数据。
 func testUpdateFields(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -179,8 +184,8 @@ func testUpdateFields(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// 按实际顺序模拟三步操作。即使值没有变化，仍然要回查活动。
-			db, mock := newMockDB(t)
+			db, mock, req := newAdminActivityRequest(t, http.MethodPatch, "/activities/7", tc.body)
+			// 授权后依次检查活动、执行更新并回查，即使值没有变化也要回查。
 			expectExistingActivity(mock)
 			mock.ExpectExec(tc.query).WithArgs(tc.args...).
 				WillReturnResult(sqlmock.NewResult(0, tc.rowsAffected))
@@ -188,8 +193,6 @@ func testUpdateFields(t *testing.T) {
 				AddRow(tc.want.ID, tc.want.Name, tc.want.Capacity, tc.want.Open)
 			mock.ExpectQuery(selectActivitySQL).WithArgs(7).WillReturnRows(updated)
 
-			req := httptest.NewRequest(http.MethodPatch, "/activities/7", strings.NewReader(tc.body))
-			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			activityDetailHandler(db)(rec, req)
 
@@ -210,6 +213,7 @@ func testUpdateFields(t *testing.T) {
 	}
 }
 
+// testInvalidUpdateBody 验证管理员提交非法请求体时返回 400，且不查询活动。
 func testInvalidUpdateBody(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -230,23 +234,23 @@ func testInvalidUpdateBody(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPatch, "/activities/7", strings.NewReader(tc.body))
+			db, _, req := newAdminActivityRequest(t, http.MethodPatch, "/activities/7", tc.body)
 			rec := httptest.NewRecorder()
-			activityDetailHandler(nil)(rec, req)
+			activityDetailHandler(db)(rec, req)
 			assertJSONError(t, rec, http.StatusBadRequest, tc.wantError)
 		})
 	}
 }
 
-// 每个子测试都只模拟到失败的那一步，后面的 SQL 不应执行。
+// testUpdateDatabaseFailure 在管理员通过检查后逐步模拟更新故障，核对错误响应和日志。
 func testUpdateDatabaseFailure(t *testing.T) {
 	const updateSQL = "UPDATE activities SET open = ? WHERE id = ?"
+	const body = `{"open":false}`
 	dbError := errors.New("mock update database failure")
 
-	checkFailure := func(t *testing.T, db *sql.DB, wantError string) {
+	checkFailure := func(t *testing.T, db *sql.DB, req *http.Request, wantError string) {
 		t.Helper()
 		logs := captureTestLogs(t)
-		req := httptest.NewRequest(http.MethodPatch, "/activities/7", strings.NewReader(`{"open":false}`))
 		rec := httptest.NewRecorder()
 		activityDetailHandler(db)(rec, req)
 
@@ -257,30 +261,30 @@ func testUpdateDatabaseFailure(t *testing.T) {
 	}
 
 	t.Run("existence query", func(t *testing.T) {
-		db, mock := newMockDB(t)
+		db, mock, req := newAdminActivityRequest(t, http.MethodPatch, "/activities/7", body)
 		mock.ExpectQuery(selectActivitySQL).WithArgs(7).WillReturnError(dbError)
-		checkFailure(t, db, "internal server error")
+		checkFailure(t, db, req, "internal server error")
 	})
 
 	t.Run("update execution", func(t *testing.T) {
-		db, mock := newMockDB(t)
+		db, mock, req := newAdminActivityRequest(t, http.MethodPatch, "/activities/7", body)
 		expectExistingActivity(mock)
 		mock.ExpectExec(updateSQL).WithArgs(false, 7).WillReturnError(dbError)
-		checkFailure(t, db, "internal server error")
+		checkFailure(t, db, req, "internal server error")
 	})
 
 	t.Run("rows affected", func(t *testing.T) {
-		db, mock := newMockDB(t)
+		db, mock, req := newAdminActivityRequest(t, http.MethodPatch, "/activities/7", body)
 		expectExistingActivity(mock)
 		mock.ExpectExec(updateSQL).WithArgs(false, 7).WillReturnResult(sqlmock.NewErrorResult(dbError))
-		checkFailure(t, db, "internal server error")
+		checkFailure(t, db, req, "internal server error")
 	})
 
 	t.Run("read updated activity", func(t *testing.T) {
-		db, mock := newMockDB(t)
+		db, mock, req := newAdminActivityRequest(t, http.MethodPatch, "/activities/7", body)
 		expectExistingActivity(mock)
 		mock.ExpectExec(updateSQL).WithArgs(false, 7).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectQuery(selectActivitySQL).WithArgs(7).WillReturnError(dbError)
-		checkFailure(t, db, "failed to load updated activity")
+		checkFailure(t, db, req, "failed to load updated activity")
 	})
 }
